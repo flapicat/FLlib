@@ -62,7 +62,7 @@ namespace FLlib {
 
 		glfwSetWindowUserPointer(m_Window, this);
 		glfwMakeContextCurrent(m_Window);
-		SetVSync(true);
+		SetVSync(m_Prop.VSync);
 
 		if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
 		{
@@ -208,6 +208,10 @@ namespace FLlib {
 	{
 		auto window = std::make_shared<Window>(prop);
 		Globals::Window = window;
-		return window;
+		if (window)
+			return window;
+		else
+			return nullptr;
+
 	}
 }

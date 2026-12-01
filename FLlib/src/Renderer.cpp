@@ -19,14 +19,19 @@ namespace FLlib {
 		#version 460 core
 		layout(location = 0) in vec3 a_Position;
 		layout(location = 1) in vec4 a_Color;
+		layout(location = 2) in vec3 a_Normal;
 
 		uniform mat4 u_ViewProjection;
 
 		out vec4 v_Color;
+		out vec3 v_Normal;
+		out vec3 v_WorldPosition;
 
 		void main()
 		{
 			v_Color = a_Color;
+			v_Normal = a_Normal;
+			v_WorldPosition = a_Position;
 			gl_Position = u_ViewProjection * vec4(a_Position, 1.0);
 		}
 	)";
@@ -34,16 +39,83 @@ namespace FLlib {
 	static const char* FragmentShader = R"(
 		#version 460 core
 		in vec4 v_Color;
+		in vec3 v_Normal;
+		in vec3 v_WorldPosition;
 
 		out vec4 o_Color;
+		
+		struct SceneLight {
+			vec4 Color;
+			float Ambient;
+		};
+
+		struct DirectionalLight {
+			vec3 Direction;
+			vec4 Color;
+		};
+
+		struct PointLight {
+			vec3 Position;
+			vec4 Color;
+			float Intensity;
+			float Range;
+		};
+
+		uniform SceneLight u_SceneLight;
+
+		uniform DirectionalLight u_DirectionalLights[4];
+		uniform int u_DirectionalLightCount;
+
+		uniform PointLight u_PointLights[16];
+		uniform int u_PointLightCount;
+
+		vec3 CalculateDirLight(DirectionalLight light, vec3 normalizedNormal){
+			vec3 lightDir = normalize(-light.Direction);
+
+			float diffuse = max(dot(normalizedNormal, lightDir), 0.0);
+
+			return diffuse * light.Color.rgb;
+		}
+
+		vec3 CalculatePosLight(PointLight light, vec3 normalizedNormal){
+			vec3 vector = light.Position - v_WorldPosition;
+			float distance = length(vector);
+			if (distance < 0.001 || distance >= light.Range)
+				return vec3(0.0);
+			vec3 direction = vector / distance;
+			float diffuse = max(dot(normalizedNormal, direction),0.0);
+
+			float ratio = distance / light.Range;
+			float falloff = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+			float attenuation = falloff * falloff;
+
+			vec3 Light = light.Color.rgb*light.Intensity*diffuse*attenuation;
+			return Light;
+		}
 
 		void main()
 		{
-			o_Color = v_Color;
+			if (dot(v_Normal, v_Normal) < 0.000001) {
+			    o_Color = v_Color;
+			    return;
+			}
+			vec3 nNormal = normalize(v_Normal);
+			vec3 total_light = u_SceneLight.Color.rgb * u_SceneLight.Ambient;
+			
+			for(int i = 0 ; i < u_DirectionalLightCount ; i++){
+				vec3 DirLight = CalculateDirLight(u_DirectionalLights[i],nNormal);
+				total_light += DirLight;
+			}
+			for(int i = 0 ; i < u_PointLightCount ; i++){
+				vec3 PosLight = CalculatePosLight(u_PointLights[i],nNormal);
+				total_light += PosLight;
+			}
+
+			o_Color = vec4(v_Color.rgb * total_light, v_Color.a);
 		}
 	)";
 
-	static_assert(sizeof(Vertex) == sizeof(float) * (3 + 4), "Vertex must match the buffer layout");
+	static_assert(sizeof(Vertex) == sizeof(float) * (3 + 4 + 3), "Vertex must match the buffer layout");
 
 	struct RendererData
 	{
@@ -61,6 +133,14 @@ namespace FLlib {
 		uint32_t IndexCount = 0;
 
 		glm::mat4 ViewProjection = glm::mat4(1.0f);
+
+		SceneLight SceneLight;
+		static constexpr uint32_t MaxDirectionalLights = 4;
+		std::array<DirectionalLight, MaxDirectionalLights> DirectionalLights;
+		uint32_t DirLightCount = 0;
+		static constexpr uint32_t MaxPointLights = 16;
+		std::array<PointLight, MaxPointLights> PointLights;
+		uint32_t PointLightsCount = 0;
 	};
 	static std::unique_ptr<RendererData> s_Data;
 
@@ -76,7 +156,8 @@ namespace FLlib {
 		s_Data->VertexBuffer = VertexBuffer::Create(RendererData::MaxVertices * sizeof(Vertex));
 		s_Data->VertexBuffer->SetLayout({
 			{ ShaderDataType::Float3, "a_Position" },
-			{ ShaderDataType::Float4, "a_Color" }
+			{ ShaderDataType::Float4, "a_Color" },
+			{ ShaderDataType::Float3, "a_Normal" }
 			});
 		s_Data->VertexArray->SetVertexBuffer(s_Data->VertexBuffer);
 
@@ -88,6 +169,7 @@ namespace FLlib {
 
 	void Renderer::BeginRender() {
 		s_Data->ViewProjection = Globals::Camera.GetViewProjection();
+		ClearLights();
 		StartBatch();
 	}
 
@@ -150,13 +232,14 @@ namespace FLlib {
 		for (uint32_t i = 0; i <= Stacks; i++)
 		{
 			const float phi = pi * 0.5f - pi * (float)i / Stacks;  // +90 deg (top) to -90 deg (bottom)
-			const float ringRadius = radius * cos(phi);
-			const float y = radius * sin(phi);
+			const float ringRadius = cos(phi);  // on the unit sphere
+			const float y = sin(phi);
 
 			for (uint32_t j = 0; j <= Sectors; j++)
 			{
 				const float theta = 2.0f * pi * (float)j / Sectors;
-				vertices[v++] = { position + glm::vec3(ringRadius * cos(theta), y, -ringRadius * sin(theta)), color };
+				const glm::vec3 normal = { ringRadius * cos(theta), y, -ringRadius * sin(theta) };
+				vertices[v++] = { position + normal * radius, color, normal };
 			}
 		}
 
@@ -168,7 +251,6 @@ namespace FLlib {
 
 			for (uint32_t j = 0; j < Sectors; j++, k1++, k2++)
 			{
-				// Top and bottom rings collapse to a point, so they only need one triangle per sector
 				if (i != 0)
 				{
 					indices[n++] = k1;
@@ -191,40 +273,40 @@ namespace FLlib {
 
 		Vertex vertices[] = {
 			// Back
-			{{-0.5f, -0.5f, -0.5f}, color.Back},
-			{{ 0.5f, -0.5f, -0.5f}, color.Back},
-			{{ 0.5f,  0.5f, -0.5f}, color.Back},
-			{{-0.5f,  0.5f, -0.5f}, color.Back},
+			{{-0.5f, -0.5f, -0.5f}, color.Back, {0.0f, 0.0f, -1.0f}},
+			{{ 0.5f, -0.5f, -0.5f}, color.Back, {0.0f, 0.0f, -1.0f}},
+			{{ 0.5f,  0.5f, -0.5f}, color.Back, {0.0f, 0.0f, -1.0f}},
+			{{-0.5f,  0.5f, -0.5f}, color.Back, {0.0f, 0.0f, -1.0f}},
 
 			// Front
-			{{-0.5f, -0.5f,  0.5f}, color.Front},
-			{{ 0.5f, -0.5f,  0.5f}, color.Front},
-			{{ 0.5f,  0.5f,  0.5f}, color.Front},
-			{{-0.5f,  0.5f,  0.5f}, color.Front},
+			{{-0.5f, -0.5f,  0.5f}, color.Front, {0.0f, 0.0f, 1.0f}},
+			{{ 0.5f, -0.5f,  0.5f}, color.Front, {0.0f, 0.0f, 1.0f}},
+			{{ 0.5f,  0.5f,  0.5f}, color.Front, {0.0f, 0.0f, 1.0f}},
+			{{-0.5f,  0.5f,  0.5f}, color.Front, {0.0f, 0.0f, 1.0f}},
 
 			// Left
-			{{-0.5f, -0.5f, -0.5f}, color.Left},
-			{{-0.5f,  0.5f, -0.5f}, color.Left},
-			{{-0.5f,  0.5f,  0.5f}, color.Left},
-			{{-0.5f, -0.5f,  0.5f}, color.Left},
+			{{-0.5f, -0.5f, -0.5f}, color.Left, {-1.0f, 0.0f, 0.0f}},
+			{{-0.5f,  0.5f, -0.5f}, color.Left, {-1.0f, 0.0f, 0.0f}},
+			{{-0.5f,  0.5f,  0.5f}, color.Left, {-1.0f, 0.0f, 0.0f}},
+			{{-0.5f, -0.5f,  0.5f}, color.Left, {-1.0f, 0.0f, 0.0f}},
 
 			// Right
-			{{ 0.5f, -0.5f, -0.5f}, color.Right},
-			{{ 0.5f,  0.5f, -0.5f}, color.Right},
-			{{ 0.5f,  0.5f,  0.5f}, color.Right},
-			{{ 0.5f, -0.5f,  0.5f}, color.Right},
+			{{ 0.5f, -0.5f, -0.5f}, color.Right, {1.0f, 0.0f, 0.0f}},
+			{{ 0.5f,  0.5f, -0.5f}, color.Right, {1.0f, 0.0f, 0.0f}},
+			{{ 0.5f,  0.5f,  0.5f}, color.Right, {1.0f, 0.0f, 0.0f}},
+			{{ 0.5f, -0.5f,  0.5f}, color.Right, {1.0f, 0.0f, 0.0f}},
 
 			// Bottom
-			{{-0.5f, -0.5f, -0.5f}, color.Bottom},
-			{{ 0.5f, -0.5f, -0.5f}, color.Bottom},
-			{{ 0.5f, -0.5f,  0.5f}, color.Bottom},
-			{{-0.5f, -0.5f,  0.5f}, color.Bottom},
+			{{-0.5f, -0.5f, -0.5f}, color.Bottom, {0.0f, -1.0f, 0.0f}},
+			{{ 0.5f, -0.5f, -0.5f}, color.Bottom, {0.0f, -1.0f, 0.0f}},
+			{{ 0.5f, -0.5f,  0.5f}, color.Bottom, {0.0f, -1.0f, 0.0f}},
+			{{-0.5f, -0.5f,  0.5f}, color.Bottom, {0.0f, -1.0f, 0.0f}},
 
 			// Top
-			{{-0.5f,  0.5f, -0.5f}, color.Top},
-			{{ 0.5f,  0.5f, -0.5f}, color.Top},
-			{{ 0.5f,  0.5f,  0.5f}, color.Top},
-			{{-0.5f,  0.5f,  0.5f}, color.Top}
+			{{-0.5f,  0.5f, -0.5f}, color.Top, {0.0f, 1.0f, 0.0f}},
+			{{ 0.5f,  0.5f, -0.5f}, color.Top, {0.0f, 1.0f, 0.0f}},
+			{{ 0.5f,  0.5f,  0.5f}, color.Top, {0.0f, 1.0f, 0.0f}},
+			{{-0.5f,  0.5f,  0.5f}, color.Top, {0.0f, 1.0f, 0.0f}}
 		};
 
 		uint32_t indices[] = {
@@ -272,6 +354,45 @@ namespace FLlib {
 		s_Data->IndexCount += indexCount;
 	}
 
+	void Renderer::SetSceneLight(const SceneLight& light)
+	{
+		s_Data->SceneLight = light;
+	}
+
+	void Renderer::AddDirectionalLight(const DirectionalLight& light)
+	{
+		if (s_Data->DirLightCount == s_Data->MaxDirectionalLights) {
+			LOG_WARN("Directional light list is full - light will be ignored");
+			return;
+		}
+		if (light.Direction == glm::vec3(0.0f)) {
+			LOG_WARN("invalid Direction, Direction == 0.0f - light will be ignored");
+			return;
+		}
+		s_Data->DirectionalLights.at(s_Data->DirLightCount) = light;
+		s_Data->DirLightCount++;
+	}
+
+	void Renderer::AddPointLight(const PointLight& light)
+	{
+		if (s_Data->PointLightsCount == s_Data->MaxPointLights) {
+			LOG_WARN("Point light list is full - light will be ignored");
+			return;
+		}
+		if (light.Range <= 0.0f) {
+			LOG_WARN("Invalid Range, Range <= 0.0f - light will be ignored");
+			return;
+		}
+		s_Data->PointLights.at(s_Data->PointLightsCount) = light;
+		s_Data->PointLightsCount++;
+	}
+
+	void Renderer::ClearLights()
+	{
+		s_Data->DirLightCount = 0;
+		s_Data->PointLightsCount = 0;
+	}
+
 	void Renderer::StartBatch()
 	{
 		s_Data->VertexCount = 0;
@@ -295,6 +416,27 @@ namespace FLlib {
 		s_Data->Shader->Bind();
 		s_Data->Shader->SetMat4("u_ViewProjection", s_Data->ViewProjection);
 
+		//LIGHTING UNIFORMS
+		s_Data->Shader->SetFloat("u_SceneLight.Ambient", s_Data->SceneLight.Ambient);
+		s_Data->Shader->SetFloat4("u_SceneLight.Color", s_Data->SceneLight.Color);
+
+		s_Data->Shader->SetInt("u_DirectionalLightCount", s_Data->DirLightCount);
+		s_Data->Shader->SetInt("u_PointLightCount", s_Data->PointLightsCount);
+
+		for (size_t i = 0; i < s_Data->DirLightCount; i++){
+			auto dirLight = s_Data->DirectionalLights[i];
+			s_Data->Shader->SetFloat3("u_DirectionalLights[" + std::to_string(i) + "].Direction", dirLight.Direction);
+			s_Data->Shader->SetFloat4("u_DirectionalLights[" + std::to_string(i) + "].Color", dirLight.Color);
+		}
+		for (size_t i = 0; i < s_Data->PointLightsCount; i++) {
+			auto pointLight = s_Data->PointLights[i];
+			s_Data->Shader->SetFloat3("u_PointLights[" + std::to_string(i) + "].Position", pointLight.Position);
+			s_Data->Shader->SetFloat4("u_PointLights[" + std::to_string(i) + "].Color", pointLight.Color);
+			s_Data->Shader->SetFloat("u_PointLights[" + std::to_string(i) + "].Intensity", pointLight.Intensity);
+			s_Data->Shader->SetFloat("u_PointLights[" + std::to_string(i) + "].Range", pointLight.Range);
+		}
+
+		//DRAWING
 		s_Data->VertexArray->Bind();
 		glDrawElements(GL_TRIANGLES, s_Data->IndexCount, GL_UNSIGNED_INT, nullptr);
 	}
