@@ -110,6 +110,11 @@ namespace FLlib
 		glUseProgram(0);
 	}
 
+	void Shader::SetBool(const std::string& name, bool value)
+	{
+		glUniform1i(GetUniformLocation(name), value ? 1 : 0);
+	}
+
 	void Shader::SetInt(const std::string& name, int value)
 	{
 		glUniform1i(GetUniformLocation(name), value);

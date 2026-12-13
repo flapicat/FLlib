@@ -9,6 +9,7 @@ int main() {
 	auto window = FLlib::Window::Create({1920,1080, "Window"});
 	FLlib::Globals::clearColor = glm::vec4(0.0f);
 	FLlib::Renderer::Init();
+	FLlib::Globals::EnableLighting = true;
 
 	auto& running = FLlib::Globals::AppShouldRun;
 	auto& camera = FLlib::Globals::Camera = FLlib::PerspectiveCamera(45.0f, (float)window->GetWidth() / (float)window->GetHeight(), 0.1f, 1000.0f);
@@ -86,7 +87,11 @@ int main() {
 		FLlib::Renderer::RenderRect({ 0.0f, -0.1f, 0.0f }, { 14.0f, 0.2f, 10.0f }, floorColor);
 		FLlib::Renderer::RenderSphere({ 0.0f, 1.0f, 0.0f }, 1.0f, FLlib::Color::White);
 		FLlib::Renderer::RenderRect({ -4.0f, 0.75f, 0.0f }, { 1.5f, 1.5f, 1.5f }, whiteColor);
-		FLlib::Renderer::RenderRect({ 4.0f, 0.75f, 0.0f }, { 1.5f, 1.5f, 1.5f }, orangeColor);
+		FLlib::Transform orangeCube;
+		orangeCube.Position = { 4.0f, 1.25f, 0.0f };
+		orangeCube.Rotation = { angle * 30.0f, angle * 45.0f, 0.0f };
+		orangeCube.Scale = { 1.5f, 1.5f, 1.5f };
+		FLlib::Renderer::RenderRect(orangeCube, orangeColor);
 
 		// Light markers: lines are unlit, so a short thick one is a small cube that always shows the light's color
 		if (pointLightsOn) {

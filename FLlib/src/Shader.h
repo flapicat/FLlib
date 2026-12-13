@@ -23,6 +23,7 @@ namespace FLlib
 		void Bind() const;
 		void Unbind() const;
 
+		void SetBool(const std::string& name, bool value);
 		void SetInt(const std::string& name, int value);
 		void SetIntArray(const std::string& name, const int* values, uint32_t count);
 		void SetFloat(const std::string& name, float value);

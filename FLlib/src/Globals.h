@@ -16,6 +16,7 @@ namespace FLlib {
 		inline static glm::vec4 clearColor = { 0.1, 0.1f, 0.1f, 1.0f };
 		inline static std::shared_ptr<Window> Window = nullptr;
 		inline static PerspectiveCamera Camera;
+        inline static bool EnableLighting = false;
 	};
 
     struct Color
