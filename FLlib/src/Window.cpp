@@ -1,6 +1,7 @@
 #include "Window.h"
 
 #include <glad/glad.h>
+#include <GLFW/glfw3.h>
 
 #include "Log.h"
 #include "Globals.h"
@@ -140,7 +141,7 @@ namespace FLlib {
 	void Window::MouseButtonCallback(GLFWwindow*, int button, int action, int mods)
 	{
 		Input::OnMouseButton(button, action);
-		Events::Push(MouseButtonEvent{ (uint32_t)button, action == GLFW_PRESS, (uint32_t)mods });
+		Events::Push(MouseButtonEvent{ (MouseButton)button, action == GLFW_PRESS, (uint32_t)mods });
 	}
 
 	void Window::CursorPosCallback(GLFWwindow*, double x, double y)

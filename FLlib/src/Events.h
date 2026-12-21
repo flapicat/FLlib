@@ -27,7 +27,7 @@ namespace FLlib
 	struct KeyEvent { Key Code; KeyAction Action; uint32_t Mods; };
 	struct CharEvent { uint32_t Codepoint; };
 
-	struct MouseButtonEvent { uint32_t Button; bool Pressed; uint32_t Mods; };
+	struct MouseButtonEvent { MouseButton Button; bool Pressed; uint32_t Mods; };
 	struct MouseMoveEvent { float X; float Y; };
 	struct MouseScrollEvent { float XOffset; float YOffset; };
 

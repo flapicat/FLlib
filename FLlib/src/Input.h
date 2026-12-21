@@ -12,12 +12,12 @@ namespace FLlib
 	{
 	public:
 		static bool IsKeyPressed(Key keycode);
-		static bool IsMouseButtonPressed(uint32_t button);
+		static bool IsMouseButtonPressed(MouseButton button);
 
 		static bool OnKeyPressed(Key keycode);
 		static bool OnKeyReleased(Key keycode);
-		static bool OnMouseButtonPressed(uint32_t button);
-		static bool OnMouseButtonReleased(uint32_t button);
+		static bool OnMouseButtonPressed(MouseButton button);
+		static bool OnMouseButtonReleased(MouseButton button);
 
 		static glm::vec2 GetMousePosition();
 		static glm::vec2 GetMouseDelta();
@@ -46,7 +46,6 @@ namespace FLlib
 		template<size_t N>
 		static void Apply(std::array<ButtonState, N>& states, int index, int action);
 	private:
-
 		static std::array<ButtonState, KeyCount> s_Keys;
 		static std::array<ButtonState, MouseButtonCount> s_MouseButtons;
 

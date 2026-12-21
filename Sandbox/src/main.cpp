@@ -66,7 +66,6 @@ int main() {
 
 		camera.OnUpdate();
 
-		// Move the point lights in a circle around the sphere
 		if (!paused)
 			angle += FLlib::Globals::timeStep.GetSeconds();
 		for (int i = 0; i < 3; i++) {
@@ -76,7 +75,6 @@ int main() {
 
 		FLlib::Renderer::BeginRender();
 
-		// Add every light before drawing anything
 		if (sunOn) FLlib::Renderer::AddDirectionalLight(sun);
 		if (secondSunOn) FLlib::Renderer::AddDirectionalLight(secondSun);
 		if (pointLightsOn) {
@@ -93,7 +91,6 @@ int main() {
 		orangeCube.Scale = { 1.5f, 1.5f, 1.5f };
 		FLlib::Renderer::RenderRect(orangeCube, orangeColor);
 
-		// Light markers: lines are unlit, so a short thick one is a small cube that always shows the light's color
 		if (pointLightsOn) {
 			const glm::vec3 offset = { 0.0f, 0.1f, 0.0f };
 			for (const auto& light : pointLights)
@@ -109,13 +106,10 @@ int main() {
 	}
 }
 
-// Directional lights have no position, so this only shows which way the light travels:
-// the marker sits opposite the light direction and the ray points at the sphere
 void DrawSun(const FLlib::DirectionalLight& light) {
 	const glm::vec3 target = { 0.0f, 1.0f, 0.0f };
 	const glm::vec3 position = target - glm::normalize(light.Direction) * 7.0f;
 
-	// Same hue as the light, but at full brightness so dim lights are easy to see
 	const glm::vec3 rgb = glm::vec3(light.Color);
 	const float brightest = glm::max(rgb.r, glm::max(rgb.g, rgb.b));
 	const glm::vec4 color = brightest > 0.0f ? glm::vec4(rgb / brightest, 1.0f) : FLlib::Color::Black;

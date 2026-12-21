@@ -26,7 +26,7 @@ namespace FLlib
 		return state && state->Down;
 	}
 
-	bool Input::IsMouseButtonPressed(uint32_t button)
+	bool Input::IsMouseButtonPressed(MouseButton button)
 	{
 		auto state = Find(s_MouseButtons, (int)button);
 		return state && state->Down;
@@ -44,13 +44,13 @@ namespace FLlib
 		return state && state->Released;
 	}
 
-	bool Input::OnMouseButtonPressed(uint32_t button)
+	bool Input::OnMouseButtonPressed(MouseButton button)
 	{
 		auto state = Find(s_MouseButtons, (int)button);
 		return state && state->Pressed;
 	}
 
-	bool Input::OnMouseButtonReleased(uint32_t button)
+	bool Input::OnMouseButtonReleased(MouseButton button)
 	{
 		auto state = Find(s_MouseButtons, (int)button);
 		return state && state->Released;

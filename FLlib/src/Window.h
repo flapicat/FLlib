@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include <GLFW/glfw3.h>
+struct GLFWwindow;
 
 namespace FLlib {
 	struct WindowProp

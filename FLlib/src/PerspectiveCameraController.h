@@ -34,7 +34,7 @@ namespace FLlib {
 		float pitch = camera.GetPitch();
 		float yaw = camera.GetYaw();
 
-		const bool looking = Input::IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
+		const bool looking = Input::IsMouseButtonPressed(MouseButton::RIGHT);
 		if (looking != Globals::Window->IsCursorLocked())
 			Globals::Window->SetCursorLocked(looking);
 		else if (looking) {

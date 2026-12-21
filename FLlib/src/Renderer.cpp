@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include <array>
 #include <memory>
 #include <cstring>
 #include <cmath>
